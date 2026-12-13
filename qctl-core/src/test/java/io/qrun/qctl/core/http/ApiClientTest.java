@@ -100,6 +100,59 @@ class ApiClientTest
 
 
 
+   /** The actual HTTP status is preserved independently of whatever the problem JSON claims. */
+   @Test
+   void http_status_is_preserved_independently_of_problem_json() throws Exception
+   {
+      assertThat(errorFor(HTTP_UNAUTHORIZED, "{\"status\":200,\"title\":\"OK?\"}").httpStatus).isEqualTo(HTTP_UNAUTHORIZED);
+      assertThat(errorFor(HTTP_UNAUTHORIZED, "{\"status\":200,\"title\":\"OK?\"}").problem.status).isEqualTo(HTTP_OK);
+
+      ApiClient.ApiException noStatus = errorFor(HTTP_FORBIDDEN, "{\"detail\":\"nope\"}");
+      assertThat(noStatus.httpStatus).isEqualTo(HTTP_FORBIDDEN);
+      assertThat(noStatus.problem.title).isEqualTo("HTTP 403");
+
+      ApiClient.ApiException html = errorFor(HTTP_NOT_FOUND, "<html>not json</html>");
+      assertThat(html.httpStatus).isEqualTo(HTTP_NOT_FOUND);
+      assertThat(html.problem.status).isEqualTo(HTTP_NOT_FOUND);
+
+      ApiClient.ApiException empty = errorFor(HTTP_CONFLICT, "");
+      assertThat(empty.httpStatus).isEqualTo(HTTP_CONFLICT);
+
+      assertThat(new ApiClient.ApiException(null, 1).httpStatus).isEqualTo(ApiClient.ApiException.UNKNOWN_STATUS);
+   }
+
+
+
+   /** Sends one request answered with the given status/body and returns the resulting ApiException. */
+   private static ApiClient.ApiException errorFor(int status, String body)
+   {
+      HttpResponse<byte[]> resp = new SimpleResponse(status, body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      ApiClient client =
+         new ApiClient(TEST_TIMEOUT, b -> {})
+         {
+            @Override
+            protected HttpResponse<byte[]> sendOnce(HttpRequest req)
+            {
+               return resp;
+            }
+         };
+      try
+      {
+         client.getJson(URI.create("http://localhost/x"), java.util.Map.class);
+      }
+      catch(ApiClient.ApiException e)
+      {
+         return e;
+      }
+      catch(Exception e)
+      {
+         throw new AssertionError("unexpected exception", e);
+      }
+      throw new AssertionError("expected ApiException");
+   }
+
+
+
    /** Helper asserting exit code mapping for a status. */
    private void assertExitForStatus(int status, int expectedExit) throws Exception
    {

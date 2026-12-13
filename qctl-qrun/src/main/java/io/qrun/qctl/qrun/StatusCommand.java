@@ -18,6 +18,8 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import io.qrun.qctl.core.auth.ManagementOrigin;
+import io.qrun.qctl.core.auth.TokenStore;
 import io.qrun.qctl.core.http.ApiClient;
 import io.qrun.qctl.core.output.Output;
 import io.qrun.qctl.core.sys.SystemPaths;
@@ -31,6 +33,9 @@ import picocli.CommandLine.Spec;
 @Command(name = "status", description = "Show app status from qRun API (mock)")
 public class StatusCommand implements Runnable
 {
+   /** Mock management origin; credentials are looked up only for this exact origin. */
+   static final ManagementOrigin MOCK_ORIGIN = ManagementOrigin.parse("http://localhost:4010");
+
    @Option(names = "--app", required = true)
    String app;
 
@@ -89,8 +94,8 @@ public class StatusCommand implements Runnable
    {
       try
       {
-         var store  = new io.qrun.qctl.core.auth.TokenStore(SystemPaths.configDir());
-         var apiKey = store.readApiKey();
+         var store  = new TokenStore(SystemPaths.configDir());
+         var apiKey = store.readApiKey(MOCK_ORIGIN);
          ApiClient client =
             new ApiClient(
                Duration.ofSeconds(30),
@@ -99,7 +104,7 @@ public class StatusCommand implements Runnable
                   builder.header("User-Agent", "qctl/0.1.0");
                   apiKey.ifPresent(k -> builder.header("X-API-Key", k));
                });
-         URI uri = URI.create("http://localhost:4010/v1/apps/" + app + "/status?env=" + env);
+         URI uri = URI.create(MOCK_ORIGIN.endpoint("/v1/apps/" + app + "/status") + "?env=" + env);
          @SuppressWarnings("unchecked")
          Map<String, Object> status = client.getJson(uri, Map.class);
          String outputFormat = resolveOutputFormat();

@@ -14,16 +14,30 @@ package io.qrun.qctl.core.auth;
 
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 
 
 /**
  * Platform-protected credential persistence backend for qctl.
  *
+ * <p>Account identifiers passed to a backend must satisfy
+ * {@link CredentialValidation#requireSafeIdentifier(String, String)} and secrets must satisfy
+ * {@link CredentialValidation#requireValidSecret(String, String)}; implementations re-validate
+ * both before touching any store or constructing any helper command.</p>
+ *
  * @since 0.2.0
  */
 public interface SecretBackend
 {
+   /**
+    * Account identifier of the legacy, origin-unbound credential written by qctl versions before
+    * origin binding was introduced. Credentials under this account are never sent automatically.
+    */
+   String LEGACY_ACCOUNT = "default-api-key";
+
+
+
    /**
     * Reads a stored secret for the given account key.
     *
@@ -47,12 +61,16 @@ public interface SecretBackend
 
 
    /**
-    * Removes any stored secret for the given account key.
+    * Removes any stored secret for the given account key from every applicable store.
+    *
+    * <p>Implementations must attempt every applicable store independently, verify removal, and
+    * report failures as {@link DeletionOutcome.Status#FAILED} outcomes instead of throwing or
+    * swallowing them.</p>
     *
     * @param account logical credential account identifier
-    * @throws IOException if the underlying credential store cannot be updated
+    * @return one outcome per store that was attempted (never empty)
     */
-   void delete(String account) throws IOException;
+   List<DeletionOutcome> delete(String account);
 
 
 

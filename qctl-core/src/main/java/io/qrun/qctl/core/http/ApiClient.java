@@ -284,21 +284,32 @@ public class ApiClient
 
    /***************************************************************************
     ** Converts an HTTP response into an ApiException using RFC7807 body when available.
+    ** The actual HTTP status is always preserved in {@link ApiException#httpStatus}, independent
+    ** of whatever status (if any) the problem JSON claims.
     ***************************************************************************/
    private ApiException toApiException(HttpResponse<byte[]> resp, int exitCode)
    {
+      int status = resp.statusCode();
       try
       {
          ProblemDetail pd = mapper.readValue(resp.body(), ProblemDetail.class);
-         return new ApiException(pd, exitCode);
+         if(pd == null)
+         {
+            throw new IOException("Empty problem body");
+         }
+         if(pd.title == null || pd.title.isBlank())
+         {
+            pd.title = "HTTP " + status;
+         }
+         return new ApiException(pd, exitCode, status);
       }
       catch(Exception e)
       {
          ProblemDetail pd = new ProblemDetail();
-         pd.status = resp.statusCode();
-         pd.title = "HTTP " + resp.statusCode();
+         pd.status = status;
+         pd.title = "HTTP " + status;
          pd.detail = Optional.ofNullable(resp.headers().firstValue("X-Error").orElse(null)).orElse("Unexpected error");
-         return new ApiException(pd, exitCode);
+         return new ApiException(pd, exitCode, status);
       }
    }
 
@@ -325,22 +336,46 @@ public class ApiClient
     */
    public static class ApiException extends Exception
    {
+      /** Sentinel for httpStatus when the transport status is unknown. */
+      public static final int UNKNOWN_STATUS = 0;
+
       public final ProblemDetail problem;
       public final int           exitCode;
+
+      /**
+       * Actual HTTP status code of the response, independent of the (untrusted) problem JSON body;
+       * {@link #UNKNOWN_STATUS} when not known.
+       */
+      public final int httpStatus;
 
 
 
       /**
-       * Create a new ApiException.
+       * Create a new ApiException without a known transport status.
        *
        * @param p         parsed RFC7807 problem detail (may be null)
        * @param exitCode  mapped CLI exit code
        */
       public ApiException(ProblemDetail p, int exitCode)
       {
+         this(p, exitCode, UNKNOWN_STATUS);
+      }
+
+
+
+      /**
+       * Create a new ApiException carrying the actual HTTP status.
+       *
+       * @param p          parsed RFC7807 problem detail (may be null)
+       * @param exitCode   mapped CLI exit code
+       * @param httpStatus actual HTTP response status code
+       */
+      public ApiException(ProblemDetail p, int exitCode, int httpStatus)
+      {
          super(p != null ? p.title + ": " + p.detail : "API error");
          this.problem = p;
          this.exitCode = exitCode;
+         this.httpStatus = httpStatus;
       }
    }
 }
