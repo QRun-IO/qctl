@@ -17,6 +17,8 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import io.qrun.qctl.core.auth.ManagementOrigin;
+import io.qrun.qctl.core.auth.TokenStore;
 import io.qrun.qctl.core.http.ApiClient;
 import io.qrun.qctl.core.sys.SystemPaths;
 import io.qrun.qctl.shared.ExitCodes;
@@ -27,6 +29,9 @@ import picocli.CommandLine.Option;
 @Command(name = "publish", description = "Publish artifact and create release (mock)")
 public class PublishCommand implements Runnable
 {
+   /** Mock management origin; credentials are looked up only for this exact origin. */
+   static final ManagementOrigin MOCK_ORIGIN = ManagementOrigin.parse("http://localhost:4010");
+
    @Option(names = "--env", required = true)
    String env;
 
@@ -46,8 +51,8 @@ public class PublishCommand implements Runnable
    {
       try
       {
-         var    store  = new io.qrun.qctl.core.auth.TokenStore(SystemPaths.configDir());
-         var    apiKey = store.readApiKey();
+         var    store  = new TokenStore(SystemPaths.configDir());
+         var    apiKey = store.readApiKey(MOCK_ORIGIN);
          String key    = idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString();
          ApiClient client =
             createClient(
@@ -59,7 +64,7 @@ public class PublishCommand implements Runnable
                });
 
          // POST /v1/artifacts (mock)
-         URI artifacts = URI.create("http://localhost:4010/v1/artifacts");
+         URI artifacts = MOCK_ORIGIN.endpoint("/v1/artifacts");
          Map<?, ?> artifact =
             client.postJson(
                artifacts,
@@ -77,7 +82,7 @@ public class PublishCommand implements Runnable
                Map.class);
 
          // POST /v1/releases (mock)
-         URI releases = URI.create("http://localhost:4010/v1/releases");
+         URI releases = MOCK_ORIGIN.endpoint("/v1/releases");
          Map<?, ?> release =
             client.postJson(
                releases,

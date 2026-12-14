@@ -53,6 +53,12 @@ public final class ExitCodes
    /** Cancelled by user (Ctrl+C, SIGINT). */
    public static final int CANCELLED = 9;
 
+   /** Local work succeeded but the remote part failed (e.g. logout removed credentials but revocation failed). */
+   public static final int PARTIAL_REMOTE_FAILURE = 10;
+
+   /** Local credential cleanup failed or could not be verified; credentials may remain on this machine. */
+   public static final int LOCAL_CLEANUP_FAILURE = 11;
+
    /***************************************************************************
     * Non-instantiable utility class.
     ***************************************************************************/
